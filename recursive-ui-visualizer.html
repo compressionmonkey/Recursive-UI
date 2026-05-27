@@ -1,0 +1,433 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Recursive UI Visualizer</title>
+  <style>
+    :root {
+      --bg: #f6f7fb;
+      --panel: #ffffff;
+      --text: #1f2937;
+      --muted: #6b7280;
+      --line: #d1d5db;
+      --primary: #2563eb;
+      --accent: #0f766e;
+      --warn: #b45309;
+      --active: #dbeafe;
+      --done: #dcfce7;
+      --stack: #ede9fe;
+      --shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .wrap {
+      max-width: 1300px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+    h1, h2, h3, p { margin: 0; }
+    .hero {
+      display: grid;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .hero p { color: var(--muted); max-width: 900px; }
+    .controls, .legend, .notes, .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+    .controls {
+      padding: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      margin-bottom: 16px;
+    }
+    button, select {
+      font: inherit;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: white;
+      padding: 10px 14px;
+    }
+    button {
+      cursor: pointer;
+      background: var(--primary);
+      color: white;
+      border-color: var(--primary);
+    }
+    button.secondary {
+      background: white;
+      color: var(--text);
+      border-color: var(--line);
+    }
+    button:disabled { opacity: .5; cursor: not-allowed; }
+    .speed {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--muted);
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 1.2fr 1fr 1fr;
+      gap: 16px;
+    }
+    .panel {
+      padding: 16px;
+      min-height: 480px;
+    }
+    .panel h2 {
+      font-size: 1rem;
+      margin-bottom: 10px;
+    }
+    .sub {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin-bottom: 14px;
+    }
+    .tree {
+      display: grid;
+      gap: 10px;
+    }
+    .node {
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: #fff;
+      padding: 10px 12px;
+      position: relative;
+      transition: 180ms ease;
+    }
+    .node .meta {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .node.active { background: var(--active); border-color: var(--primary); }
+    .node.done { background: var(--done); border-color: #16a34a; }
+    .children {
+      margin-left: 28px;
+      padding-left: 14px;
+      border-left: 2px solid #e5e7eb;
+      display: grid;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    .stack {
+      display: flex;
+      flex-direction: column-reverse;
+      gap: 10px;
+      min-height: 320px;
+      padding-top: 8px;
+    }
+    .frame {
+      border: 1px solid #c4b5fd;
+      background: var(--stack);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    .frame.top {
+      border-color: #7c3aed;
+      box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.12) inset;
+    }
+    .log {
+      display: grid;
+      gap: 8px;
+      max-height: 360px;
+      overflow: auto;
+      padding-right: 4px;
+    }
+    .event {
+      border-left: 4px solid var(--line);
+      background: #fafafa;
+      border-radius: 8px;
+      padding: 8px 10px;
+      font-size: 0.93rem;
+    }
+    .event.enter { border-left-color: var(--primary); }
+    .event.visit { border-left-color: var(--accent); }
+    .event.child { border-left-color: var(--warn); }
+    .event.exit { border-left-color: #7c3aed; }
+    .legend, .notes {
+      margin-top: 16px;
+      padding: 14px 16px;
+    }
+    .legend ul, .notes ul { margin: 8px 0 0 18px; }
+    code {
+      background: #f3f4f6;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 0.92em;
+    }
+    @media (max-width: 1000px) {
+      .layout { grid-template-columns: 1fr; }
+      .panel { min-height: auto; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="hero">
+      <h1>Recursive UI: Tree, Pre-order, and LIFO</h1>
+      <p>This concept model shows three things at the same time: the UI tree on the left, the call stack in the middle, and the traversal events on the right. Press play and watch how a recursive render uses a LIFO call stack while still visiting nodes in pre-order.</p>
+    </div>
+
+    <div class="controls">
+      <button id="playBtn">Play</button>
+      <button id="stepBtn" class="secondary">Step</button>
+      <button id="resetBtn" class="secondary">Reset</button>
+      <label class="speed">Speed
+        <select id="speedSelect">
+          <option value="1100">Slow</option>
+          <option value="700" selected>Normal</option>
+          <option value="350">Fast</option>
+        </select>
+      </label>
+      <span id="status" class="speed">Status: Ready</span>
+    </div>
+
+    <div class="layout">
+      <section class="panel">
+        <h2>1. UI tree</h2>
+        <p class="sub">This is the recursive UI structure. Each node can have child nodes.</p>
+        <div id="treeContainer" class="tree"></div>
+      </section>
+
+      <section class="panel">
+        <h2>2. Call stack</h2>
+        <p class="sub">New recursive calls are pushed on top. The top frame returns first, which is why the call stack is LIFO.</p>
+        <div id="stackContainer" class="stack"></div>
+      </section>
+
+      <section class="panel">
+        <h2>3. Event trace</h2>
+        <p class="sub">Notice the order: ENTER node, VISIT node, recurse into children by index, then EXIT node.</p>
+        <div id="logContainer" class="log"></div>
+      </section>
+    </div>
+
+    <div class="legend">
+      <h3>Mental model</h3>
+      <ul>
+        <li><strong>Recursive UI</strong>: the page is a tree of components.</li>
+        <li><strong>Pre-order traversal</strong>: visit the parent node first, then visit children left to right.</li>
+        <li><strong>LIFO call stack</strong>: the newest recursive call sits on top and returns first.</li>
+      </ul>
+    </div>
+
+    <div class="notes">
+      <h3>Pseudocode behind the animation</h3>
+      <ul>
+        <li><code>render(node)</code></li>
+        <li><code>  enter(node)</code></li>
+        <li><code>  visit(node)</code> ← this makes it pre-order</li>
+        <li><code>  for each child in order: render(child)</code></li>
+        <li><code>  exit(node)</code></li>
+      </ul>
+    </div>
+  </div>
+
+  <script>
+    const tree = {
+      label: 'Page',
+      children: [
+        { label: 'Header', children: [] },
+        {
+          label: 'Main content',
+          children: [
+            { label: 'Sidebar', children: [] },
+            { label: 'Article', children: [] }
+          ]
+        },
+        { label: 'Footer', children: [] }
+      ]
+    };
+
+    let nodeId = 0;
+    function assignIds(node, path = 'root') {
+      node.id = `n${nodeId++}`;
+      node.path = path;
+      node.children.forEach((child, index) => assignIds(child, `${path}.children[${index}]`));
+    }
+    assignIds(tree);
+
+    function buildEvents(node, depth = 0) {
+      const events = [];
+      events.push({ type: 'enter', nodeId: node.id, label: node.label, depth, path: node.path });
+      events.push({ type: 'visit', nodeId: node.id, label: node.label, depth, path: node.path });
+
+      node.children.forEach((child, index) => {
+        events.push({
+          type: 'child',
+          nodeId: node.id,
+          label: node.label,
+          depth,
+          childIndex: index,
+          childId: child.id,
+          childLabel: child.label,
+          path: node.path
+        });
+        events.push(...buildEvents(child, depth + 1));
+      });
+
+      events.push({ type: 'exit', nodeId: node.id, label: node.label, depth, path: node.path });
+      return events;
+    }
+
+    const events = buildEvents(tree);
+    let stepIndex = 0;
+    let timer = null;
+    let stackFrames = [];
+    const nodeStates = new Map();
+
+    const treeContainer = document.getElementById('treeContainer');
+    const stackContainer = document.getElementById('stackContainer');
+    const logContainer = document.getElementById('logContainer');
+    const playBtn = document.getElementById('playBtn');
+    const stepBtn = document.getElementById('stepBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const speedSelect = document.getElementById('speedSelect');
+    const status = document.getElementById('status');
+
+    function renderTree(node) {
+      const el = document.createElement('div');
+      el.className = 'node';
+      el.id = node.id;
+      el.innerHTML = `<div><strong>${node.label}</strong></div><div class="meta">${node.path}</div>`;
+
+      if (node.children.length) {
+        const children = document.createElement('div');
+        children.className = 'children';
+        node.children.forEach(child => children.appendChild(renderTree(child)));
+        el.appendChild(children);
+      }
+      return el;
+    }
+
+    function resetState() {
+      stepIndex = 0;
+      stackFrames = [];
+      nodeStates.clear();
+      clearInterval(timer);
+      timer = null;
+      status.textContent = 'Status: Ready';
+      playBtn.textContent = 'Play';
+      renderAll();
+    }
+
+    function renderAll() {
+      document.querySelectorAll('.node').forEach(el => {
+        el.classList.remove('active', 'done');
+      });
+
+      for (const [id, state] of nodeStates.entries()) {
+        const el = document.getElementById(id);
+        if (!el) continue;
+        if (state === 'active') el.classList.add('active');
+        if (state === 'done') el.classList.add('done');
+      }
+
+      stackContainer.innerHTML = '';
+      stackFrames.forEach((frame, index) => {
+        const div = document.createElement('div');
+        div.className = 'frame' + (index === stackFrames.length - 1 ? ' top' : '');
+        div.innerHTML = `<strong>render(${frame.label})</strong><div class="meta">depth=${frame.depth} · ${frame.path}</div>`;
+        stackContainer.appendChild(div);
+      });
+    }
+
+    function appendLog(evt, text) {
+      const div = document.createElement('div');
+      div.className = `event ${evt.type}`;
+      div.innerHTML = text;
+      logContainer.appendChild(div);
+      logContainer.scrollTop = logContainer.scrollHeight;
+    }
+
+    function applyEvent(evt) {
+      if (evt.type === 'enter') {
+        stackFrames.push({ label: evt.label, depth: evt.depth, path: evt.path, nodeId: evt.nodeId });
+        nodeStates.set(evt.nodeId, 'active');
+        appendLog(evt, `<strong>ENTER</strong> ${evt.label} — push frame onto stack`);
+      }
+
+      if (evt.type === 'visit') {
+        appendLog(evt, `<strong>VISIT</strong> ${evt.label} — render this node now (this is why it is pre-order)`);
+      }
+
+      if (evt.type === 'child') {
+        appendLog(evt, `<strong>CHILD[${evt.childIndex}]</strong> from ${evt.label} → ${evt.childLabel}`);
+      }
+
+      if (evt.type === 'exit') {
+        stackFrames.pop();
+        nodeStates.set(evt.nodeId, 'done');
+        appendLog(evt, `<strong>EXIT</strong> ${evt.label} — pop top frame, return to parent`);
+      }
+
+      status.textContent = `Status: Step ${stepIndex + 1} / ${events.length}`;
+      renderAll();
+    }
+
+    function step() {
+      if (stepIndex >= events.length) {
+        clearInterval(timer);
+        timer = null;
+        playBtn.textContent = 'Play';
+        status.textContent = 'Status: Finished';
+        return;
+      }
+      applyEvent(events[stepIndex]);
+      stepIndex += 1;
+    }
+
+    playBtn.addEventListener('click', () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+        playBtn.textContent = 'Play';
+        status.textContent = 'Status: Paused';
+        return;
+      }
+      playBtn.textContent = 'Pause';
+      status.textContent = 'Status: Playing';
+      step();
+      timer = setInterval(step, Number(speedSelect.value));
+    });
+
+    stepBtn.addEventListener('click', () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = null;
+        playBtn.textContent = 'Play';
+      }
+      step();
+    });
+
+    resetBtn.addEventListener('click', () => {
+      logContainer.innerHTML = '';
+      resetState();
+    });
+
+    speedSelect.addEventListener('change', () => {
+      if (timer) {
+        clearInterval(timer);
+        timer = setInterval(step, Number(speedSelect.value));
+      }
+    });
+
+    treeContainer.appendChild(renderTree(tree));
+    renderAll();
+  </script>
+</body>
+</html>
